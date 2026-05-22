@@ -1,0 +1,467 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ===== AdminUser =====
+
+model AdminUser {
+  id            String         @id @default(uuid())
+  telegramUserId String        @unique @map("telegram_user_id")
+  username      String?        @map("username")
+  displayName   String         @map("display_name")
+  role          AdminRole      @default(STAFF)
+  isActive      Boolean        @default(true) @map("is_active")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  createdProducts Product[]     @relation("CreatedByAdmin")
+  addedGroups     TelegramGroup[] @relation("AddedByAdmin")
+  auditLogs       AuditLog[]
+  incidents       Incident[]
+
+  @@map("admin_users")
+}
+
+enum AdminRole {
+  OWNER
+  ADMIN
+  STAFF
+}
+
+// ===== Customer =====
+
+model Customer {
+  id            String    @id @default(uuid())
+  telegramUserId String   @unique @map("telegram_user_id")
+  username      String?   @map("username")
+  firstName     String    @map("first_name")
+  lastName      String?   @map("last_name")
+  languageCode  String?   @map("language_code")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  orders        Order[]
+  incidents     Incident[]
+
+  @@map("customers")
+}
+
+// ===== Product =====
+
+model Product {
+  id                    String          @id @default(uuid())
+  title                 String
+  slug                  String          @unique
+  shortDescription      String          @map("short_description")
+  fullDescription       String?         @map("full_description")
+  priceAmount           Decimal         @map("price_amount") @db.Decimal(12, 2)
+  currency              Currency
+  imageFileId           String?         @map("image_file_id")
+  imageUrl              String?         @map("image_url")
+  status                ProductStatus   @default(DRAFT)
+  isFeatured            Boolean         @default(false) @map("is_featured")
+  deliveryType          DeliveryType
+  sortOrder             Int             @default(0) @map("sort_order")
+  createdByAdminId      String?         @map("created_by_admin_id")
+  createdAt             DateTime        @default(now()) @map("created_at")
+  updatedAt             DateTime        @updatedAt @map("updated_at")
+
+  deliveryConfig         ProductDeliveryConfig?
+  stockItems            StockItem[]
+  orders                Order[]
+  adCampaigns            AdCampaign[]
+
+  createdByAdmin        AdminUser?      @relation("CreatedByAdmin", fields: [createdByAdminId], references: [id])
+
+  @@index([status, isFeatured, sortOrder])
+  @@map("products")
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum DeliveryType {
+  SINGLE_TEXT
+  FILE_DELIVERY
+  STOCK_POOL
+}
+
+// ===== ProductDeliveryConfig =====
+
+model ProductDeliveryConfig {
+  id                        String   @id @default(uuid())
+  productId                 String   @unique @map("product_id")
+  singleTextContent         String?  @map("single_text_content")
+  fileTelegramFileId        String?  @map("file_telegram_file_id")
+  fileName                   String?  @map("file_name")
+  fileMimeType               String?  @map("file_mime_type")
+  deliveryMessageTemplate   String?  @map("delivery_message_template")
+  createdAt                 DateTime @default(now()) @map("created_at")
+  updatedAt                 DateTime @updatedAt @map("updated_at")
+
+  product                   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_delivery_configs")
+}
+
+// ===== StockItem =====
+
+model StockItem {
+  id                 String          @id @default(uuid())
+  productId          String          @map("product_id")
+  content            String          // encrypted/safely stored code or key
+  status             StockStatus     @default(AVAILABLE)
+  reservedOrderId    String?         @map("reserved_order_id")
+  deliveredOrderId   String?         @map("delivered_order_id")
+  reservedAt         DateTime?       @map("reserved_at")
+  deliveredAt        DateTime?       @map("delivered_at")
+  createdAt          DateTime        @default(now()) @map("created_at")
+  updatedAt          DateTime        @updatedAt @map("updated_at")
+
+  product            Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, status])
+  @@unique([productId, content])
+  @@map("stock_items")
+}
+
+enum StockStatus {
+  AVAILABLE
+  RESERVED
+  DELIVERED
+  DISABLED
+}
+
+// ===== Order =====
+
+model Order {
+  id                 String          @id @default(uuid())
+  publicOrderNo      String          @unique @map("public_order_no")
+  customerId         String          @map("customer_id")
+  productId          String          @map("product_id")
+  quantity           Int             @default(1)
+  totalAmount        Decimal         @map("total_amount") @db.Decimal(12, 2)
+  currency           Currency
+  status             OrderStatus     @default(CREATED)
+  paymentMethod      PaymentProvider?
+  deliveryStatus     DeliveryStatus  @default(NOT_READY)
+  deliveryRetryCount Int             @default(0) @map("delivery_retry_count")
+  expiresAt          DateTime?       @map("expires_at")
+  createdAt          DateTime        @default(now()) @map("created_at")
+  updatedAt          DateTime        @updatedAt @map("updated_at")
+
+  customer           Customer        @relation(fields: [customerId], references: [id])
+  product            Product         @relation(fields: [productId], references: [id])
+  payments           Payment[]
+  deliveryLogs       DeliveryLog[]
+  incidents          Incident[]
+
+  @@index([customerId])
+  @@index([productId])
+  @@index([status])
+  @@index([publicOrderNo])
+  @@map("orders")
+}
+
+enum OrderStatus {
+  CREATED
+  PENDING_PAYMENT
+  PAID
+  DELIVERED
+  FAILED
+  EXPIRED
+  REFUNDED
+  CANCELLED
+}
+
+enum DeliveryStatus {
+  NOT_READY
+  READY
+  PROCESSING
+  DELIVERED
+  FAILED
+  NEEDS_MANUAL_REVIEW
+}
+
+// ===== Payment =====
+
+model Payment {
+  id                   String         @id @default(uuid())
+  orderId              String         @map("order_id")
+  provider             PaymentProvider
+  providerPaymentId    String?        @map("provider_payment_id")
+  expectedAmount       Decimal        @map("expected_amount") @db.Decimal(12, 2)
+  paidAmount           Decimal?       @map("paid_amount") @db.Decimal(12, 2)
+  currency             Currency
+  network              String?        @map("network")
+  destinationAddress   String?        @map("destination_address")
+  transactionHash      String?        @map("transaction_hash")
+  status               PaymentStatus  @default(PENDING)
+  reviewNote           String?        @map("review_note")
+  refundAddress        String?        @map("refund_address")
+  manualSettlementNote String?       @map("manual_settlement_note")
+  expiresAt            DateTime?      @map("expires_at")
+  rawPayload           Json?         @map("raw_payload")
+  createdAt            DateTime       @default(now()) @map("created_at")
+  updatedAt            DateTime       @updatedAt @map("updated_at")
+
+  order                Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  incidents            Incident[]
+
+  @@index([orderId])
+  @@index([providerPaymentId])
+  @@index([status])
+  @@map("payments")
+}
+
+enum PaymentProvider {
+  STRIPE
+  CRYPTO_TRC20
+  MANUAL
+}
+
+enum PaymentStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+  EXPIRED
+  REFUNDED
+  NEEDS_REVIEW
+  UNDERPAID
+  OVERPAID
+  CANCELLED
+}
+
+// ===== DeliveryLog =====
+
+model DeliveryLog {
+  id                String          @id @default(uuid())
+  orderId           String          @map("order_id")
+  productId         String          @map("product_id")
+  customerId        String          @map("customer_id")
+  deliveryType      DeliveryType
+  status            DeliveryLogStatus
+  message           String
+  telegramMessageId String?         @map("telegram_message_id")
+  retryCount        Int             @default(0) @map("retry_count")
+  lastError         String?         @map("last_error")
+  createdAt         DateTime        @default(now()) @map("created_at")
+
+  order             Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("delivery_logs")
+}
+
+enum DeliveryLogStatus {
+  SUCCESS
+  FAILED
+}
+
+// ===== TelegramGroup =====
+
+model TelegramGroup {
+  id              String    @id @default(uuid())
+  chatId          String    @unique @map("chat_id")
+  title           String
+  username        String?   @map("username")
+  addedByAdminId  String?   @map("added_by_admin_id")
+  isActive        Boolean   @default(true) @map("is_active")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  adCampaigns     AdCampaign[]
+  adDeliveryLogs  AdDeliveryLog[]
+  addedByAdmin    AdminUser?  @relation("AddedByAdmin", fields: [addedByAdminId], references: [id])
+
+  @@map("telegram_groups")
+}
+
+// ===== AdCampaign =====
+
+model AdCampaign {
+  id                    String       @id @default(uuid())
+  name                  String
+  groupId               String       @map("group_id")
+  productId             String?      @map("product_id")
+  mode                  AdMode
+  isActive              Boolean      @default(true) @map("is_active")
+  intervalMinutes       Int          @map("interval_minutes")
+  messageTemplate       String       @map("message_template")
+  buttonText            String       @map("button_text")
+  imageMode             AdImageMode  @default(PRODUCT_IMAGE)
+  customImageFileId     String?      @map("custom_image_file_id")
+  lastRunAt             DateTime?    @map("last_run_at")
+  nextRunAt             DateTime?    @map("next_run_at")
+  lastFeaturedIndex     Int          @default(0) @map("last_featured_index")
+  createdAt             DateTime     @default(now()) @map("created_at")
+  updatedAt             DateTime     @updatedAt @map("updated_at")
+
+  group                 TelegramGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  product               Product?      @relation(fields: [productId], references: [id])
+  deliveryLogs          AdDeliveryLog[]
+
+  @@index([groupId, isActive])
+  @@map("ad_campaigns")
+}
+
+enum AdMode {
+  FEATURED_PRODUCTS
+  SINGLE_PRODUCT
+  CUSTOM
+}
+
+enum AdImageMode {
+  PRODUCT_IMAGE
+  CUSTOM_IMAGE
+  NONE
+}
+
+// ===== AdDeliveryLog =====
+
+model AdDeliveryLog {
+  id               String          @id @default(uuid())
+  campaignId       String          @map("campaign_id")
+  groupId          String          @map("group_id")
+  productId        String?         @map("product_id")
+  telegramMessageId String?        @map("telegram_message_id")
+  status           AdDeliveryStatus
+  errorMessage     String?         @map("error_message")
+  createdAt        DateTime        @default(now()) @map("created_at")
+
+  campaign         AdCampaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  group            TelegramGroup  @relation(fields: [groupId], references: [id])
+
+  @@index([campaignId])
+  @@index([groupId])
+  @@map("ad_delivery_logs")
+}
+
+enum AdDeliveryStatus {
+  SUCCESS
+  FAILED
+}
+
+// ===== PaymentWebhookEvent (idempotency) =====
+
+model PaymentWebhookEvent {
+  id           String   @id @default(uuid())
+  stripeEventId String   @unique @map("stripe_event_id")
+  eventType    String
+  processedAt  DateTime @default(now()) @map("processed_at")
+
+  @@map("payment_webhook_events")
+}
+
+// ===== CryptoTransaction =====
+
+model CryptoTransaction {
+  id               String    @id @default(uuid())
+  network          String    // "TRON"
+  tokenSymbol      String    @map("token_symbol") // "USDT"
+  tokenContract    String    @map("token_contract") // TRC20 contract address
+  txHash           String    @unique @map("tx_hash")
+  fromAddress      String    @map("from_address")
+  toAddress        String    @map("to_address")
+  amount           Decimal   @db.Decimal(20, 8)
+  blockNumber      Int?      @map("block_number")
+  confirmations    Int?      @default(0)
+  timestamp        DateTime
+  rawPayload       Json?     @map("raw_payload")
+  matchedPaymentId String?   @map("matched_payment_id")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  @@index([toAddress])
+  @@index([txHash])
+  @@index([timestamp])
+  @@map("crypto_transactions")
+}
+
+// ===== AuditLog =====
+
+model AuditLog {
+  id           String    @id @default(uuid())
+  actorAdminId String?   @map("actor_admin_id")
+  action       String    // e.g. "PRODUCT_CREATED", "ORDER_PAID"
+  entityType   String    @map("entity_type")
+  entityId     String    @map("entity_id")
+  metadata     Json?
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  actorAdmin   AdminUser? @relation(fields: [actorAdminId], references: [id])
+
+  @@index([actorAdminId])
+  @@index([entityType, entityId])
+  @@index([action])
+  @@map("audit_logs")
+}
+
+// ===== Incident =====
+
+model Incident {
+  id          String         @id @default(uuid())
+  type        IncidentType
+  severity    IncidentSeverity
+  orderId     String?        @map("order_id")
+  paymentId   String?        @map("payment_id")
+  customerId  String?        @map("customer_id")
+  status      IncidentStatus @default(OPEN)
+  notes       String?
+  adminId     String?        @map("admin_id")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+  resolvedAt  DateTime?      @map("resolved_at")
+
+  order       Order?         @relation(fields: [orderId], references: [id])
+  payment     Payment?       @relation(fields: [paymentId], references: [id])
+  customer    Customer?      @relation(fields: [customerId], references: [id])
+  admin       AdminUser?     @relation(fields: [adminId], references: [id])
+
+  @@index([status])
+  @@index([type])
+  @@index([orderId])
+  @@index([customerId])
+  @@map("incidents")
+}
+
+enum IncidentType {
+  FAILED_DELIVERY
+  PAYMENT_AMBIGUOUS
+  PAYMENT_DISPUTE
+  REFUND_REQUEST
+  ABUSE_REPORT
+  SYSTEM_ERROR
+  OTHER
+}
+
+enum IncidentSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum IncidentStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  ESCALATED
+}
+
+// ===== Currency =====
+
+enum Currency {
+  USD
+  EUR
+  TRY
+  USDT
+}

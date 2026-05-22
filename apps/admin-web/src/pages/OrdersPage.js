@@ -1,0 +1,59 @@
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+import { useEffect, useState } from 'react';
+import { orders as ordersApi } from '../lib/api';
+const statusBadge = (s, deliveryStatus) => {
+    if (deliveryStatus === 'DELIVERED')
+        return _jsx("span", { className: "badge success", children: "TESL\u0130M ED\u0130LD\u0130" });
+    if (deliveryStatus === 'READY' || deliveryStatus === 'PROCESSING')
+        return _jsx("span", { className: "badge warning", children: "TESL\u0130M ED\u0130L\u0130YOR" });
+    if (deliveryStatus === 'FAILED')
+        return _jsx("span", { className: "badge danger", children: "TESL\u0130M BA\u015EARISIZ" });
+    if (deliveryStatus === 'NEEDS_MANUAL_REVIEW')
+        return _jsx("span", { className: "badge danger", children: "MANUEL \u0130NCELEME" });
+    const map = { CREATED: 'info', PENDING_PAYMENT: 'warning', PAID: 'accent', DELIVERED: 'success', FAILED: 'danger', EXPIRED: 'muted', CANCELLED: 'muted' };
+    return _jsx("span", { className: `badge ${map[s] || 'muted'}`, children: s });
+};
+const fmt = (n, c) => new Intl.NumberFormat('en-US', { style: 'currency', currency: c }).format(Number(n));
+export function OrdersPage() {
+    const [items, setItems] = useState([]);
+    const [meta, setMeta] = useState({ total: 0, page: 1, perPage: 20 });
+    const [loading, setLoading] = useState(true);
+    const [statusFilter, setStatusFilter] = useState('');
+    const [selected, setSelected] = useState(null);
+    const [detail, setDetail] = useState(null);
+    const [detailLoading, setDetailLoading] = useState(false);
+    const [error, setError] = useState(null);
+    const load = (page = 1) => {
+        setLoading(true);
+        setError(null);
+        ordersApi.list({ status: statusFilter || undefined, page, perPage: 20 }).then((r) => {
+            setItems(r.data);
+            setMeta({ ...r.meta, page });
+        }).catch((e) => {
+            console.error(e);
+            setError(e.message || 'Siparişler yüklenemedi');
+        }).finally(() => setLoading(false));
+    };
+    useEffect(() => { load(); }, [statusFilter]);
+    const openDetail = (o) => {
+        setSelected(o);
+        setDetailLoading(true);
+        ordersApi.get(o.id).then((r) => setDetail(r.data)).catch(console.error).finally(() => setDetailLoading(false));
+    };
+    const handleMarkPaid = async () => {
+        if (!selected)
+            return;
+        await ordersApi.markPaid(selected.id);
+        load(meta.page);
+        openDetail({ ...selected, status: 'PAID' });
+    };
+    const handleRetryDelivery = async () => {
+        if (!selected)
+            return;
+        await ordersApi.retryDelivery(selected.id);
+        load(meta.page);
+    };
+    return (_jsxs("div", { children: [_jsxs("div", { className: "page-header", children: [_jsx("h1", { className: "page-title", children: "Sipari\u015Fler" }), _jsxs("p", { className: "page-subtitle", children: [meta.total, " sipari\u015F"] })] }), error && _jsx("div", { className: "empty-state", style: { padding: '20px' }, children: _jsxs("p", { style: { color: 'var(--danger)' }, children: ["Hata: ", error] }) }), _jsx("div", { className: "filters-bar", children: _jsxs("select", { className: "form-select", value: statusFilter, onChange: (e) => setStatusFilter(e.target.value), children: [_jsx("option", { value: "", children: "T\u00FCm Durumlar" }), _jsx("option", { value: "CREATED", children: "Olu\u015Fturuldu" }), _jsx("option", { value: "PENDING_PAYMENT", children: "\u00D6deme Bekliyor" }), _jsx("option", { value: "PAID", children: "\u00D6dendi" }), _jsx("option", { value: "DELIVERED", children: "Teslim Edildi" }), _jsx("option", { value: "FAILED", children: "Ba\u015Far\u0131s\u0131z" })] }) }), _jsxs("div", { style: { display: 'grid', gridTemplateColumns: '1fr 400px', gap: '24px' }, children: [_jsxs("div", { className: "table-container", children: [_jsxs("table", { className: "table", children: [_jsx("thead", { children: _jsxs("tr", { children: [_jsx("th", { children: "Sipari\u015F No" }), _jsx("th", { children: "\u00DCr\u00FCn" }), _jsx("th", { children: "Durum" }), _jsx("th", { children: "Tutar" }), _jsx("th", { children: "Tarih" }), _jsx("th", {})] }) }), _jsx("tbody", { children: loading ? _jsx("tr", { children: _jsx("td", { colSpan: 6, className: "text-center", children: _jsx("div", { className: "loading-spinner", style: { margin: '0 auto' } }) }) })
+                                            : items.length === 0 ? _jsx("tr", { children: _jsx("td", { colSpan: 6, className: "empty-state", children: _jsx("p", { children: "Sipari\u015F bulunamad\u0131" }) }) })
+                                                : items.map((o) => (_jsxs("tr", { style: { background: selected?.id === o.id ? 'var(--accent-dim)' : '' }, children: [_jsx("td", { children: _jsx("div", { style: { fontFamily: 'monospace', fontSize: '0.85rem' }, children: o.publicOrderNo }) }), _jsx("td", { children: o.product?.title || '-' }), _jsx("td", { children: statusBadge(o.status, o.deliveryStatus) }), _jsx("td", { children: fmt(o.totalAmount, o.currency) }), _jsx("td", { style: { fontSize: '0.8rem', color: 'var(--text-muted)' }, children: new Date(o.createdAt).toLocaleDateString('tr-TR') }), _jsx("td", { children: _jsx("button", { className: "btn btn-ghost btn-sm", onClick: () => openDetail(o), children: "Detay" }) })] }, o.id))) })] }), _jsxs("div", { className: "pagination", children: [_jsx("button", { className: "page-btn", disabled: meta.page === 1, onClick: () => load(meta.page - 1), children: "\u00D6nceki" }), _jsx("span", { className: "page-info", children: meta.page }), _jsx("button", { className: "page-btn", disabled: meta.page >= Math.ceil(meta.total / meta.perPage), onClick: () => load(meta.page + 1), children: "Sonraki" })] })] }), _jsxs("div", { className: "card", style: { position: 'sticky', top: 0 }, children: [_jsx("h3", { className: "card-title", style: { marginBottom: '16px' }, children: "Sipari\u015F Detay\u0131" }), !selected ? (_jsx("p", { className: "text-muted", style: { fontSize: '0.875rem' }, children: "Detay g\u00F6rmek i\u00E7in bir sipari\u015F se\u00E7in." })) : detailLoading ? (_jsx("div", { className: "loading-page", children: _jsx("div", { className: "loading-spinner" }) })) : (_jsxs("div", { children: [_jsxs("div", { style: { marginBottom: '16px' }, children: [_jsx("div", { style: { fontFamily: 'monospace', fontSize: '1.1rem', color: 'var(--accent)' }, children: selected.publicOrderNo }), statusBadge(selected.status, selected.deliveryStatus), selected.product?.deliveryType && (_jsx("span", { style: { marginLeft: '6px', fontSize: '0.7rem', padding: '2px 6px', background: 'var(--surface-2)', borderRadius: '4px', color: 'var(--text-muted)' }, children: selected.product.deliveryType.replace('_', ' ') }))] }), _jsxs("div", { style: { display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.875rem' }, children: [_jsxs("div", { children: [_jsx("span", { className: "text-muted", children: "\u00DCr\u00FCn:" }), " ", selected.product?.title || '-'] }), _jsxs("div", { children: [_jsx("span", { className: "text-muted", children: "M\u00FC\u015Fteri:" }), " ", selected.customer?.firstName || '-'] }), _jsxs("div", { children: [_jsx("span", { className: "text-muted", children: "Tutar:" }), " ", fmt(selected.totalAmount, selected.currency)] }), _jsxs("div", { children: [_jsx("span", { className: "text-muted", children: "\u00D6deme:" }), " ", selected.paymentMethod] }), _jsxs("div", { children: [_jsx("span", { className: "text-muted", children: "Teslimat:" }), " ", statusBadge(selected.status, selected.deliveryStatus)] }), typeof selected.deliveryRetryCount === 'number' && (_jsxs("div", { children: [_jsx("span", { className: "text-muted", children: "Retry:" }), " ", selected.deliveryRetryCount, " / 5"] })), _jsxs("div", { children: [_jsx("span", { className: "text-muted", children: "Tarih:" }), " ", new Date(selected.createdAt).toLocaleString('tr-TR')] })] }), selected.deliveryLogs && selected.deliveryLogs.length > 0 && (_jsxs("div", { style: { marginTop: '16px', paddingTop: '16px', borderTop: '1px solid var(--border)' }, children: [_jsx("div", { style: { fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: '8px' }, children: "Teslimat Ge\u00E7mi\u015Fi" }), selected.deliveryLogs.map((log) => (_jsxs("div", { style: { display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.75rem', padding: '8px', background: 'var(--surface-2)', borderRadius: '6px', marginBottom: '6px' }, children: [_jsxs("div", { style: { display: 'flex', justifyContent: 'space-between' }, children: [_jsx("span", { style: { fontWeight: 500 }, children: log.deliveryType.replace('_', ' ') }), _jsx("span", { className: `badge ${log.status === 'SUCCESS' ? 'success' : 'danger'}`, children: log.status })] }), _jsx("div", { style: { color: 'var(--text-muted)', wordBreak: 'break-word' }, children: log.message }), log.lastError && (_jsxs("div", { style: { color: 'var(--danger)', fontSize: '0.7rem', fontStyle: 'italic' }, children: ["Son hata: ", log.lastError] })), log.retryCount > 0 && (_jsxs("div", { style: { color: 'var(--text-muted)', fontSize: '0.7rem' }, children: ["Retry: ", log.retryCount] })), _jsx("div", { style: { color: 'var(--text-muted)', fontSize: '0.7rem' }, children: new Date(log.createdAt).toLocaleString('tr-TR') })] }, log.id)))] })), selected.payments && selected.payments.length > 0 && (_jsxs("div", { style: { marginTop: '16px', paddingTop: '16px', borderTop: '1px solid var(--border)' }, children: [_jsx("div", { style: { fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: '8px' }, children: "\u00D6demeler" }), selected.payments.map((p) => (_jsxs("div", { style: { display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.8rem', padding: '8px', background: 'var(--surface-2)', borderRadius: '6px', marginBottom: '6px' }, children: [_jsxs("div", { style: { display: 'flex', justifyContent: 'space-between' }, children: [_jsx("span", { style: { fontWeight: 500 }, children: p.provider }), _jsx("span", { className: `badge ${p.status === 'CONFIRMED' ? 'success' : p.status === 'FAILED' ? 'danger' : 'warning'}`, children: p.status })] }), p.providerPaymentId && (_jsxs("div", { style: { fontFamily: 'monospace', fontSize: '0.7rem', color: 'var(--text-muted)', wordBreak: 'break-all' }, children: ["Session: ", p.providerPaymentId] })), _jsxs("div", { style: { display: 'flex', justifyContent: 'space-between' }, children: [_jsx("span", { className: "text-muted", children: "Beklenen:" }), _jsx("span", { children: fmt(p.expectedAmount, p.currency) })] }), p.paidAmount && (_jsxs("div", { style: { display: 'flex', justifyContent: 'space-between' }, children: [_jsx("span", { className: "text-muted", children: "\u00D6denen:" }), _jsx("span", { style: { color: 'var(--success)' }, children: fmt(p.paidAmount, p.currency) })] }))] }, p.id)))] })), _jsxs("div", { style: { marginTop: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }, children: [selected.status === 'PENDING_PAYMENT' && (_jsx("button", { className: "btn btn-primary", onClick: handleMarkPaid, children: "\u00D6denmi\u015F Olarak \u0130\u015Faretle" })), selected.status === 'PAID' && selected.deliveryStatus !== 'DELIVERED' && selected.deliveryStatus !== 'NEEDS_MANUAL_REVIEW' && (_jsx("button", { className: "btn btn-secondary", onClick: handleRetryDelivery, children: "Teslimat Yeniden Dene" })), selected.status === 'PAID' && selected.deliveryStatus === 'NEEDS_MANUAL_REVIEW' && (_jsx("div", { className: "form-error", style: { fontSize: '0.85rem', padding: '8px' }, children: "Manuel inceleme gerekli. Destek ekibi sorunu \u00E7\u00F6zd\u00FCkten sonra tekrar deneyin." }))] })] }))] })] })] }));
+}

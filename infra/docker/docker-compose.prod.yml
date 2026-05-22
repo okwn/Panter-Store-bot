@@ -1,0 +1,151 @@
+# Production Docker Compose - use with: docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.production up -d
+name: parapanteri-prod
+
+services:
+  postgres:
+    container_name: parapanteri_postgres
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-parapanteri_db}
+      POSTGRES_USER: ${POSTGRES_USER:-parapanteri_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - parapanteri_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-parapanteri_user} -d ${POSTGRES_DB:-parapanteri_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - parapanteri_network
+
+  redis:
+    container_name: parapanteri_redis
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-}
+    volumes:
+      - parapanteri_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - parapanteri_network
+
+  api:
+    container_name: parapanteri_api
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ../../.env.production
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-parapanteri_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-parapanteri_db}
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379
+      - API_PORT=8100
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8100/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - parapanteri_network
+
+  bot:
+    container_name: parapanteri_bot
+    build:
+      context: ../..
+      dockerfile: apps/bot/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ../../.env.production
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-parapanteri_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-parapanteri_db}
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379
+      - API_BASE_URL=http://api:8100
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - parapanteri_network
+    # Health: GramJS start() resolves when long-polling is ready — no built-in /health
+    # so we rely on the bot process not crashing. The 'restart: unless-stopped' policy
+    # combined with 'docker exec bot telegram-test' in infra/scripts/healthcheck-bot.sh
+    # provides process-level verification. An exit code != 0 triggers restart.
+    healthcheck:
+      test: ["CMD-SHELL", "docker exec parapanteri_bot pgrep -x node || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  worker:
+    container_name: parapanteri_worker
+    build:
+      context: ../..
+      dockerfile: apps/worker/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ../../.env.production
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-parapanteri_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-parapanteri_db}
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379
+      - API_BASE_URL=http://api:8100
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - parapanteri_network
+    healthcheck:
+      test: ["CMD-SHELL", "docker exec parapanteri_worker pgrep -x node || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  admin-web:
+    container_name: parapanteri_admin_web
+    build:
+      context: ../..
+      dockerfile: apps/admin-web/Dockerfile
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:4173"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - parapanteri_network
+
+volumes:
+  parapanteri_pgdata:
+    name: parapanteri_pgdata
+  parapanteri_redisdata:
+    name: parapanteri_redisdata
+
+networks:
+  parapanteri_network:
+    name: parapanteri_network
+    driver: bridge

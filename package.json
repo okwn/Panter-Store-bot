@@ -1,0 +1,57 @@
+{
+  "name": "parapanteri-store-bot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Para Panteri Mağaza Bot - Telegram Digital Store",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r run build",
+    "dev": "pnpm -r --parallel run dev",
+    "typecheck": "pnpm -r run typecheck",
+    "lint": "pnpm -r run lint",
+    "test": "pnpm -r run test",
+    "clean": "pnpm -r run clean",
+    "db:migrate": "pnpm --filter @parapanteri/db migrate",
+    "db:migrate:deploy": "pnpm --filter @parapanteri/db migrate:deploy",
+    "db:generate": "pnpm --filter @parapanteri/db generate",
+    "db:seed": "pnpm --filter @parapanteri/db seed",
+    "db:studio": "pnpm --filter @parapanteri/db studio",
+    "db:reset": "pnpm --filter @parapanteri/db reset",
+    "docker:up": "docker compose -f infra/docker/docker-compose.yml up -d",
+    "docker:down": "docker compose -f infra/docker/docker-compose.yml down",
+    "docker:logs": "docker compose -f infra/docker/docker-compose.yml logs -f",
+    "docker:logs:api": "docker compose -f infra/docker/docker-compose.yml logs -f api",
+    "docker:logs:bot": "docker compose -f infra/docker/docker-compose.yml logs -f bot",
+    "docker:logs:worker": "docker compose -f infra/docker/docker-compose.yml logs -f worker",
+    "prod:up": "docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.production up -d",
+    "prod:down": "docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.production down",
+    "prod:logs": "docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.production logs -f",
+    "prod:logs:api": "docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.production logs -f api",
+    "prod:logs:bot": "docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.production logs -f bot",
+    "prod:logs:worker": "docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.production logs -f worker",
+    "prod:build": "docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.production build",
+    "prod:ps": "docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.production ps",
+    "prod:restart": "docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.production restart",
+    "prod:migrate": "docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.production exec api node_modules/.bin/prisma migrate deploy",
+    "prod:migrate:status": "docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.production exec api node_modules/.bin/prisma migrate status",
+    "test:e2e": "export DATABASE_URL=postgresql://parapanteri_user:parapanteri_dev_password@localhost:5433/parapanteri_db REDIS_URL=redis://localhost:6380 BOT_TOKEN=123456:TEST_e2e_bot_token_for_testing_only OWNER_TELEGRAM_ID=999999999 ADMIN_TELEGRAM_IDS=777777777,888888888,666666666,444444444,333333333 JWT_SECRET=test-jwt-secret-at-least-32-characters-long-for-e2e-testing ADMIN_PASSWORD=test-admin-password BOT_USERNAME=parapanteribot NODE_ENV=test && pnpm --filter @parapanteri/api exec vitest run --config vitest.e2e.config.ts",
+    "test:e2e:smoke": "export DATABASE_URL=postgresql://parapanteri_user:parapanteri_dev_password@localhost:5433/parapanteri_db REDIS_URL=redis://localhost:6380 BOT_TOKEN=123456:TEST_e2e_bot_token_for_testing_only OWNER_TELEGRAM_ID=999999999 ADMIN_TELEGRAM_IDS=777777777,888888888,666666666,444444444,333333333 JWT_SECRET=test-jwt-secret-at-least-32-characters-long-for-e2e-testing ADMIN_PASSWORD=test-admin-password BOT_USERNAME=parapanteribot NODE_ENV=test && pnpm --filter @parapanteri/api exec vitest run --config vitest.e2e.config.ts",
+    "test:e2e:live-stripe": "export DATABASE_URL=postgresql://parapanteri_user:parapanteri_dev_password@localhost:5433/parapanteri_db REDIS_URL=redis://localhost:6380 BOT_TOKEN=123456:TEST_e2e_bot_token_for_testing_only OWNER_TELEGRAM_ID=999999999 ADMIN_TELEGRAM_IDS=777777777,888888888,666666666,444444444,333333333 JWT_SECRET=test-jwt-secret-at-least-32-characters-long-for-e2e-testing ADMIN_PASSWORD=test-admin-password BOT_USERNAME=parapanteribot NODE_ENV=test && STRIPE_LIVE_E2E=true pnpm --filter @parapanteri/api exec vitest run --config vitest.e2e.config.ts",
+    "test:e2e:live-crypto": "export DATABASE_URL=postgresql://parapanteri_user:parapanteri_dev_password@localhost:5433/parapanteri_db REDIS_URL=redis://localhost:6380 BOT_TOKEN=123456:TEST_e2e_bot_token_for_testing_only OWNER_TELEGRAM_ID=999999999 ADMIN_TELEGRAM_IDS=777777777,888888888,666666666,444444444,333333333 JWT_SECRET=test-jwt-secret-at-least-32-characters-long-for-e2e-testing ADMIN_PASSWORD=test-admin-password BOT_USERNAME=parapanteribot NODE_ENV=test && CRYPTO_LIVE_E2E=true pnpm --filter @parapanteri/api exec vitest run --config vitest.e2e.config.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.3",
+    "vite-tsconfig-paths": "^6.1.1",
+    "vitest": "^4.1.7"
+  },
+  "packageManager": "pnpm@10.33.4",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "bullmq": "^5.77.0",
+    "ioredis": "^5.10.1",
+    "stripe": "^17.7.0"
+  }
+}
